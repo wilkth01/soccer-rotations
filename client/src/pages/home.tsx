@@ -20,8 +20,8 @@ const FORMAT_POSITIONS: Record<GameFormat, { withGK: string[]; withoutGK: string
     withoutGK: ["ST", "LM", "RM", "CM", "LD", "CD", "RD"]
   },
   "9v9": {
-    withGK: ["ST", "LW", "RW", "CAM", "LM", "CM", "RM", "LD", "RD"],
-    withoutGK: ["ST", "LW", "RW", "CAM", "LM", "CM", "RM", "LD", "CD", "RD"]
+    withGK: ["ST", "LW", "RW", "CAM", "LM", "CM", "RM", "LD"],
+    withoutGK: ["ST", "LW", "RW", "CAM", "LM", "CM", "RM", "LB", "RB"]
   },
   "11v11": {
     withGK: ["ST", "LW", "RW", "CAM", "LM", "CM", "RM", "LB", "CB", "RB"],
