@@ -1,14 +1,33 @@
 import React, { useMemo, useState } from "react";
 
 // U7 Rotation Matrix App
-// - 7v7: GK + 6 field positions (ST, LM, RM, CM, LD, RD)
-// - 4 quarters, mid‑quarter subs allowed for field players only (GK cannot be subbed)
-// - A different GK each quarter
+// - Supports multiple formats: 4v4, 7v7, 9v9, 11v11
+// - Optional goalkeeper (can be enabled/disabled)
+// - 4 quarters, mid‑quarter subs allowed for field players only (GK cannot be subbed if enabled)
+// - A different GK each quarter (when goalkeeper is enabled)
 // - Extra players are subs who enter mid‑quarter; no one sits more than a half in a row
 // - Try to equalize playing time and vary positions
 
-const POSITIONS = ["ST", "LM", "RM", "CM", "LD", "RD"]; // 6 field spots
-const ALL_POSITIONS = ["GK", ...POSITIONS];
+type GameFormat = "4v4" | "7v7" | "9v9" | "11v11";
+
+const FORMAT_POSITIONS: Record<GameFormat, { withGK: string[]; withoutGK: string[] }> = {
+  "4v4": {
+    withGK: ["ST", "LW", "RW"],
+    withoutGK: ["ST", "LW", "RW", "CM"]
+  },
+  "7v7": {
+    withGK: ["ST", "LM", "RM", "CM", "LD", "RD"],
+    withoutGK: ["ST", "LM", "RM", "CM", "LD", "CD", "RD"]
+  },
+  "9v9": {
+    withGK: ["ST", "LW", "RW", "CAM", "LM", "CM", "RM", "LD", "RD"],
+    withoutGK: ["ST", "LW", "RW", "CAM", "LM", "CM", "RM", "LD", "CD", "RD"]
+  },
+  "11v11": {
+    withGK: ["ST", "LW", "RW", "CAM", "LM", "CM", "RM", "LB", "CB", "RB"],
+    withoutGK: ["ST", "LW", "RW", "CAM", "LM", "CM", "RM", "LB", "CB", "CB2", "RB"]
+  }
+};
 
 function shuffle(array: any[], rnd: () => number) {
   // Fisher-Yates with injected RNG for repeatability across one generation
@@ -41,6 +60,8 @@ interface Plan {
 }
 
 export default function Home() {
+  const [format, setFormat] = useState<GameFormat>("7v7");
+  const [hasGoalkeeper, setHasGoalkeeper] = useState(true);
   const [count, setCount] = useState(9); // default expected players this week
   const [namesText, setNamesText] = useState(
     [
@@ -77,7 +98,10 @@ export default function Home() {
     [gkSelected, selectedNames]
   );
 
-  const plan = useMemo(() => generatePlan(selectedNames, seed, new Set(effectiveGkPool)), [selectedNames, seed, effectiveGkPool]);
+  const fieldPositions = FORMAT_POSITIONS[format][hasGoalkeeper ? "withGK" : "withoutGK"];
+  const totalPositions = hasGoalkeeper ? fieldPositions.length + 1 : fieldPositions.length;
+  
+  const plan = useMemo(() => generatePlan(selectedNames, seed, new Set(effectiveGkPool), format, hasGoalkeeper), [selectedNames, seed, effectiveGkPool, format, hasGoalkeeper]);
 
   return (
     <div className="min-h-screen bg-background text-foreground p-4 md:p-6 lg:p-8">
@@ -85,8 +109,8 @@ export default function Home() {
         {/* Header */}
         <header className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-2">
           <div>
-            <h1 className="text-3xl md:text-4xl font-bold text-foreground" data-testid="heading-title">U7 Rotation Matrix</h1>
-            <p className="text-muted-foreground mt-1">7v7 Soccer Player Rotation Scheduler</p>
+            <h1 className="text-3xl md:text-4xl font-bold text-foreground" data-testid="heading-title">Soccer Rotation Matrix</h1>
+            <p className="text-muted-foreground mt-1">{format} {hasGoalkeeper ? 'with Goalkeeper' : 'without Goalkeeper'} - Player Rotation Scheduler</p>
           </div>
           <button
             className="flex items-center gap-2 px-4 py-2.5 rounded-lg shadow-sm bg-card hover:bg-accent border border-border transition-all hover:shadow-md"
@@ -105,6 +129,44 @@ export default function Home() {
         <div className="grid lg:grid-cols-3 gap-6">
           {/* Player Count & GK Pool */}
           <div className="lg:col-span-1 space-y-6">
+            {/* Game Format Card */}
+            <div className="bg-card rounded-xl shadow-sm border border-border p-6">
+              <div className="flex items-center gap-2 mb-4">
+                <svg className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" />
+                </svg>
+                <label className="text-sm font-semibold text-foreground">Game Format</label>
+              </div>
+              <select
+                className="w-full border border-input rounded-lg px-4 py-3 bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring transition-all mb-4"
+                value={format}
+                onChange={(e) => setFormat(e.target.value as GameFormat)}
+                data-testid="select-format"
+              >
+                <option value="4v4">4v4</option>
+                <option value="7v7">7v7</option>
+                <option value="9v9">9v9</option>
+                <option value="11v11">11v11</option>
+              </select>
+              
+              <div className="flex items-center justify-between p-3 bg-muted rounded-lg">
+                <div className="flex items-center gap-2">
+                  <svg className="w-4 h-4 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                  </svg>
+                  <label className="text-sm font-semibold text-foreground">Goalkeeper</label>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setHasGoalkeeper(!hasGoalkeeper)}
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${hasGoalkeeper ? 'bg-primary' : 'bg-muted-foreground/30'}`}
+                  data-testid="toggle-goalkeeper"
+                >
+                  <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${hasGoalkeeper ? 'translate-x-6' : 'translate-x-1'}`} />
+                </button>
+              </div>
+            </div>
+
             {/* Player Count Card */}
             <div className="bg-card rounded-xl shadow-sm border border-border p-6">
               <div className="flex items-center gap-2 mb-4">
@@ -119,8 +181,8 @@ export default function Home() {
                 onChange={(e) => setCount(parseInt(e.target.value))}
                 data-testid="select-player-count"
               >
-                {Array.from({ length: 6 }).map((_, i) => {
-                  const v = 7 + i; // 7..12
+                {Array.from({ length: 10 }).map((_, i) => {
+                  const v = totalPositions + i;
                   return (
                     <option key={v} value={v}>
                       {v} players
@@ -139,60 +201,62 @@ export default function Home() {
             </div>
 
             {/* Goalkeeper Pool Card */}
-            <div className="bg-card rounded-xl shadow-sm border border-border p-6">
-              <div className="flex items-center gap-2 mb-3">
-                <svg className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                </svg>
-                <label className="text-sm font-semibold text-foreground">Goalkeeper Pool</label>
-              </div>
-              <p className="text-xs text-muted-foreground mb-4 leading-relaxed">
-                Select players eligible for GK. A different goalkeeper rotates in each quarter with no mid-quarter substitutions.
-              </p>
-
-              <div className="flex flex-wrap gap-2 mb-4">
-                {selectedNames.map((n) => {
-                  const active = gkSelected.includes(n);
-                  return (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() =>
-                        setGkSelected((prev) =>
-                          prev.includes(n) ? prev.filter((x) => x !== n) : [...prev, n]
-                        )
-                      }
-                      className={`px-3 py-2 rounded-full text-xs font-semibold transition-all hover:scale-105 ${active
-                        ? 'toggle-gk-active'
-                        : 'toggle-gk-inactive hover:bg-accent'
-                        }`}
-                      title={active ? 'Remove from GK pool' : 'Add to GK pool'}
-                      data-testid={`button-gk-toggle-${n.toLowerCase()}`}
-                    >
-                      {active && (
-                        <svg className="w-3.5 h-3.5 inline mr-1" fill="currentColor" viewBox="0 0 20 20">
-                          <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                        </svg>
-                      )}
-                      {n}
-                    </button>
-                  );
-                })}
-              </div>
-              
-              {effectiveGkPool.length < 4 && (
-                <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg">
-                  <div className="flex gap-2">
-                    <svg className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
-                      <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-                    </svg>
-                    <p className="text-xs text-amber-800 leading-relaxed">
-                      <strong>{effectiveGkPool.length} GK selected.</strong> If fewer than 4 players are selected, additional players may be assigned to meet the "different GK each quarter" requirement.
-                    </p>
-                  </div>
+            {hasGoalkeeper && (
+              <div className="bg-card rounded-xl shadow-sm border border-border p-6">
+                <div className="flex items-center gap-2 mb-3">
+                  <svg className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                  </svg>
+                  <label className="text-sm font-semibold text-foreground">Goalkeeper Pool</label>
                 </div>
-              )}
-            </div>
+                <p className="text-xs text-muted-foreground mb-4 leading-relaxed">
+                  Select players eligible for GK. A different goalkeeper rotates in each quarter with no mid-quarter substitutions.
+                </p>
+
+                <div className="flex flex-wrap gap-2 mb-4">
+                  {selectedNames.map((n) => {
+                    const active = gkSelected.includes(n);
+                    return (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() =>
+                          setGkSelected((prev) =>
+                            prev.includes(n) ? prev.filter((x) => x !== n) : [...prev, n]
+                          )
+                        }
+                        className={`px-3 py-2 rounded-full text-xs font-semibold transition-all hover:scale-105 ${active
+                          ? 'toggle-gk-active'
+                          : 'toggle-gk-inactive hover:bg-accent'
+                          }`}
+                        title={active ? 'Remove from GK pool' : 'Add to GK pool'}
+                        data-testid={`button-gk-toggle-${n.toLowerCase()}`}
+                      >
+                        {active && (
+                          <svg className="w-3.5 h-3.5 inline mr-1" fill="currentColor" viewBox="0 0 20 20">
+                            <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+                          </svg>
+                        )}
+                        {n}
+                      </button>
+                    );
+                  })}
+                </div>
+                
+                {effectiveGkPool.length < 4 && (
+                  <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg">
+                    <div className="flex gap-2">
+                      <svg className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
+                        <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+                      </svg>
+                      <p className="text-xs text-amber-800 leading-relaxed">
+                        <strong>{effectiveGkPool.length} GK selected.</strong> If fewer than 4 players are selected, additional players may be assigned to meet the "different GK each quarter" requirement.
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Player Roster Card */}
@@ -228,7 +292,7 @@ export default function Home() {
         </div>
 
         {/* Legend */}
-        <Legend />
+        <Legend format={format} hasGoalkeeper={hasGoalkeeper} fieldPositions={fieldPositions} />
 
         {/* Matrix */}
         <Matrix plan={plan} />
@@ -238,14 +302,14 @@ export default function Home() {
 
         {/* Footer */}
         <footer className="text-center py-6 text-xs text-muted-foreground">
-          <p>U7 Rotation Matrix Scheduler v1.0 | Designed for 7v7 Youth Soccer | Built with React & Tailwind CSS</p>
+          <p>Soccer Rotation Matrix Scheduler v2.0 | Supports 4v4, 7v7, 9v9, 11v11 | Built with React & Tailwind CSS</p>
         </footer>
       </div>
     </div>
   );
 }
 
-function Legend() {
+function Legend({ format, hasGoalkeeper, fieldPositions }: { format: GameFormat; hasGoalkeeper: boolean; fieldPositions: string[] }) {
   return (
     <div className="bg-card rounded-xl shadow-sm border border-border p-6">
       <div className="flex items-center gap-2 mb-4">
@@ -259,17 +323,19 @@ function Legend() {
         <div>
           <h3 className="text-sm font-semibold text-foreground mb-3">Game Rules</h3>
           <ul className="space-y-2 text-sm text-muted-foreground">
+            {hasGoalkeeper && (
+              <li className="flex gap-2">
+                <svg className="w-4 h-4 text-primary flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
+                  <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                </svg>
+                <span>Each quarter has a <strong>different goalkeeper</strong> who plays the full quarter (no mid-quarter GK substitutions)</span>
+              </li>
+            )}
             <li className="flex gap-2">
               <svg className="w-4 h-4 text-primary flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
                 <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
               </svg>
-              <span>Each quarter has a <strong>different goalkeeper</strong> who plays the full quarter (no mid-quarter GK substitutions)</span>
-            </li>
-            <li className="flex gap-2">
-              <svg className="w-4 h-4 text-primary flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
-              </svg>
-              <span><strong>6 field positions:</strong> ST (Striker), LM (Left Mid), RM (Right Mid), CM (Center Mid), LD (Left Defense), RD (Right Defense)</span>
+              <span><strong>{fieldPositions.length} field positions:</strong> {fieldPositions.join(", ")}</span>
             </li>
             <li className="flex gap-2">
               <svg className="w-4 h-4 text-primary flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
@@ -517,10 +583,13 @@ function Notes() {
 
 // ----------------- Core Scheduling Logic -----------------
 
-function generatePlan(players: string[], seed: number, gkPreferred = new Set<string>()): Plan {
+function generatePlan(players: string[], seed: number, gkPreferred: Set<string>, format: GameFormat, hasGoalkeeper: boolean): Plan {
   const rnd = makeRNG(seed || 1);
   const P = players.length;
-  if (P < 7) return emptyPlan(players);
+  const fieldPositions = FORMAT_POSITIONS[format][hasGoalkeeper ? "withGK" : "withoutGK"];
+  const minPlayers = hasGoalkeeper ? fieldPositions.length + 1 : fieldPositions.length;
+  
+  if (P < minPlayers) return emptyPlan(players);
 
   // Deterministic shuffle to vary weekly without bias
   const order = shuffle(players, rnd);
@@ -537,30 +606,32 @@ function generatePlan(players: string[], seed: number, gkPreferred = new Set<str
 
   // Choose GK for each quarter: prefer user-selected GK pool; ensure different GK each quarter.
   const gkByQuarter: string[] = [];
-  for (let q = 0; q < 4; q++) {
-    const notUsed = players.filter((p) => !gkUsed.has(p));
-    // First priority: in preferred pool and not used yet
-    const tier1 = notUsed.filter((p) => gkPreferred.has(p));
-    // Second: anyone else not used yet
-    const tier2 = notUsed.filter((p) => !gkPreferred.has(p));
+  if (hasGoalkeeper) {
+    for (let q = 0; q < 4; q++) {
+      const notUsed = players.filter((p) => !gkUsed.has(p));
+      // First priority: in preferred pool and not used yet
+      const tier1 = notUsed.filter((p) => gkPreferred.has(p));
+      // Second: anyone else not used yet
+      const tier2 = notUsed.filter((p) => !gkPreferred.has(p));
 
-    const pickFrom = tier1.length > 0 ? tier1 : tier2.length > 0 ? tier2 : players.filter((p) => !gkPreferred.has(p));
+      const pickFrom = tier1.length > 0 ? tier1 : tier2.length > 0 ? tier2 : players.filter((p) => !gkPreferred.has(p));
 
-    // Break ties by fewest halves played, then input order (stable)
-    const pick = pickFrom
-      .slice()
-      .sort((a, b) => halves[a] - halves[b] || (players.indexOf(a) - players.indexOf(b)))
-      [0];
+      // Break ties by fewest halves played, then input order (stable)
+      const pick = pickFrom
+        .slice()
+        .sort((a, b) => halves[a] - halves[b] || (players.indexOf(a) - players.indexOf(b)))
+        [0];
 
-    gkByQuarter.push(pick);
-    gkUsed.add(pick);
-    halves[pick] += 2; // full quarter in GK counts as two halves of time
-    lastPos[pick] = "GK";
+      gkByQuarter.push(pick);
+      gkUsed.add(pick);
+      halves[pick] += 2; // full quarter in GK counts as two halves of time
+      lastPos[pick] = "GK";
+    }
   }
 
   // For each quarter, assign field players for first half, then bring on subs for second half.
   for (let q = 0; q < 4; q++) {
-    const gk = gkByQuarter[q];
+    const gk = hasGoalkeeper ? gkByQuarter[q] : null;
 
     // Candidates for starting field spots (not GK this quarter)
     const pool = players.filter((p) => p !== gk);
@@ -568,24 +639,24 @@ function generatePlan(players: string[], seed: number, gkPreferred = new Set<str
     // Sort by (fewest halves played, then avoid repeating same position, then random)
     const starterPool = shuffle(pool, rnd).sort((a, b) => halves[a] - halves[b]);
 
-    // Pick 6 field starters with the constraint that none sat last half (no two sits in a row)
+    // Pick field starters with the constraint that none sat last half (no two sits in a row)
     const halfIndex = q * 2; // starting half index for this quarter
     const starters: string[] = [];
     for (const p of starterPool) {
-      if (starters.length >= 6) break;
+      if (starters.length >= fieldPositions.length) break;
       if (halfIndex - lastSatHalf[p] <= 1) continue; // sat last half, skip to avoid consecutive sits
       starters.push(p);
     }
-    // If we couldn't fill 6 due to constraint, fill remaining slots ignoring it (rare edge)
-    if (starters.length < 6) {
+    // If we couldn't fill positions due to constraint, fill remaining slots ignoring it (rare edge)
+    if (starters.length < fieldPositions.length) {
       for (const p of starterPool) {
-        if (starters.length >= 6) break;
+        if (starters.length >= fieldPositions.length) break;
         if (!starters.includes(p)) starters.push(p);
       }
     }
 
     // Assign positions trying to avoid repeats from lastPos
-    const posOrder = shuffle(POSITIONS, rnd);
+    const posOrder = shuffle(fieldPositions, rnd);
     const assigned: Record<string, string> = {};
     const usedPos = new Set<string>();
 
@@ -611,8 +682,8 @@ function generatePlan(players: string[], seed: number, gkPreferred = new Set<str
       lastSatHalf[b] = halfIndex; // they sat this half
     }
 
-    // Second half subs: bring as many bench players as available, up to 6
-    const subsCount = Math.min(benchFirstHalf.length, 6);
+    // Second half subs: bring as many bench players as available, up to field position count
+    const subsCount = Math.min(benchFirstHalf.length, fieldPositions.length);
 
     // Choose who comes on: prioritize those with least halves and who sat the first half (obvious)
     const comingOn = benchFirstHalf
@@ -644,7 +715,7 @@ function generatePlan(players: string[], seed: number, gkPreferred = new Set<str
 
     // Record grid cells for this quarter
     for (const p of players) {
-      if (p === gk) {
+      if (hasGoalkeeper && p === gk) {
         grid[p][q] = { type: "GK" };
         continue;
       }
@@ -664,7 +735,7 @@ function generatePlan(players: string[], seed: number, gkPreferred = new Set<str
         halves[p] += 1;
         lastPos[p] = secondHalfAssignments[p];
       } else {
-        // Sat both halves this quarter (should be rare with P ≤ 12), but ensure not next half too
+        // Sat both halves this quarter (should be rare), but ensure not next half too
         grid[p][q] = { type: "SIT" };
         lastSatHalf[p] = halfIndex + 1; // mark last half as the second half
       }
