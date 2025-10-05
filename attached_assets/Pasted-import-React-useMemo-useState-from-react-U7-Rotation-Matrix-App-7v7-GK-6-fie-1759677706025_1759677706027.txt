@@ -1,0 +1,444 @@
+import React, { useMemo, useState } from "react";
+
+// U7 Rotation Matrix App
+// - 7v7: GK + 6 field positions (ST, LM, RM, CM, LD, RD)
+// - 4 quarters, mid‑quarter subs allowed for field players only (GK cannot be subbed)
+// - A different GK each quarter
+// - Extra players are subs who enter mid‑quarter; no one sits more than a half in a row
+// - Try to equalize playing time and vary positions
+//
+// Display rules per quarter cell:
+//  - "GK" = full quarter in goal (no subs)
+//  - "POS" = full quarter in that field position
+//  - "POS/Sub" = starts in POS, subbed off at mid‑quarter
+//  - "sub/POS (for Player X)" = subbed on at mid‑quarter into POS for Player X
+//  - "—" = sits that entire quarter (only if unavoidable and still never two halves in a row)
+
+const POSITIONS = ["ST", "LM", "RM", "CM", "LD", "RD"]; // 6 field spots
+const ALL_POSITIONS = ["GK", ...POSITIONS];
+
+function shuffle(array, rnd) {
+  // Fisher-Yates with injected RNG for repeatability across one generation
+  const a = array.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function makeRNG(seed) {
+  // Small LCG for deterministic pseudo-randomness per generation
+  let s = seed >>> 0;
+  return function rnd() {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return (s & 0xfffffff) / 0xfffffff;
+  };
+}
+
+function RotationApp() {
+  const [count, setCount] = useState(9); // default expected players this week
+  const [namesText, setNamesText] = useState(
+    [
+      "Aiden",
+      "Bella",
+      "Cameron",
+      "Daisy",
+      "Ethan",
+      "Finley",
+      "Gianna",
+      "Hudson",
+      "Isla",
+      "Jasper",
+      "Kenzie",
+      "Luca",
+    ].join("
+")
+  );
+  const [seed, setSeed] = useState(() => Math.floor(Date.now() % 1e9));
+  const [gkSelected, setGkSelected] = useState([]); // user-chosen GK eligibility pool
+
+  const names = useMemo(() => {
+    return namesText
+      .split(/
+|,/)
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0)
+      .slice(0, 30); // plenty of room, UI caps at 12 via dropdown
+  }, [namesText]);
+
+  const selectedNames = useMemo(() => names.slice(0, count), [names, count]);
+
+  // Keep GK selection in sync with current selectedNames
+  const effectiveGkPool = useMemo(
+    () => gkSelected.filter((n) => selectedNames.includes(n)),
+    [gkSelected, selectedNames]
+  );
+
+  const plan = useMemo(() => generatePlan(selectedNames, seed, new Set(effectiveGkPool)), [selectedNames, seed, effectiveGkPool]);
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 p-6">
+      <div className="max-w-6xl mx-auto space-y-6">
+        <header className="flex items-center justify-between">
+          <h1 className="text-2xl md:text-3xl font-bold">U7 Rotation Matrix (7v7)</h1>
+          <button
+            className="px-3 py-2 rounded-xl shadow bg-white hover:shadow-md border"
+            onClick={() => setSeed((s) => (s + 1) >>> 0)}
+            title="Shuffle assignments"
+          >
+            Shuffle
+          </button>
+        </header>
+
+        <div className=\"grid md:grid-cols-3 gap-4\">
+          <div className=\"bg-white rounded-2xl shadow p-4 border\">
+            <label className=\"block text-sm font-medium mb-1\">Players expected</label>
+            <select
+              className=\"w-full border rounded-xl px-3 py-2\"
+              value={count}
+              onChange={(e) => setCount(parseInt(e.target.value))}
+            >
+              {Array.from({ length: 6 }).map((_, i) => {
+                const v = 7 + i; // 7..12
+                return (
+                  <option key={v} value={v}>
+                    {v} players
+                  </option>
+                );
+              })}
+            </select>
+
+            <p className=\"text-xs text-slate-600 mt-2\">
+              Tip: Type more names than you need below; the app uses the top N for this week.
+            </p>
+
+            <div className=\"mt-4\">
+              <label className=\"block text-sm font-medium mb-1\">Goalkeeper pool</label>
+              <p className=\"text-xs text-slate-600 mb-2\">Select who can play GK. The app rotates a different GK each quarter from this pool. If you select fewer than 4, others may be used to satisfy the \"different GK each quarter\" rule.</p>
+              <div className=\"flex flex-wrap gap-2\">
+                {selectedNames.map((n) => {
+                  const active = gkSelected.includes(n);
+                  return (
+                    <button
+                      key={n}
+                      type=\"button\"
+                      onClick={() =>
+                        setGkSelected((prev) =>
+                          prev.includes(n) ? prev.filter((x) => x !== n) : [...prev, n]
+                        )
+                      }
+                      className={`px-2 py-1 rounded-full border text-xs ${active ? 'bg-yellow-100 border-yellow-300' : 'bg-white hover:bg-slate-50'}`}
+                      title={active ? 'Remove from GK pool' : 'Add to GK pool'}
+                    >
+                      {active ? 'GK ✓ ' : 'GK  '} {n}
+                    </button>
+                  );
+                })}
+              </div>
+              {effectiveGkPool.length < 4 && (
+                <div className=\"mt-2 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-md p-2\">
+                  Fewer than four selected. The app may assign another player to GK to keep \"different GK each quarter.\"
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className=\"bg-white rounded-2xl shadow p-4 border md:col-span-2\">
+            <label className=\"block text-sm font-medium mb-1\">Player names (one per line)</label>
+            <textarea
+              className=\"w-full h-40 border rounded-xl px-3 py-2 font-mono\"
+              value={namesText}
+              onChange={(e) => setNamesText(e.target.value)}
+            />
+            <div className=\"flex items-center justify-between text-xs text-slate-600 mt-2\">
+              <span>
+                Using <strong>{selectedNames.length}</strong> of {names.length} names.
+              </span>
+              <span>Seed: {seed}</span>
+            </div>
+          </div>
+        </div>
+
+        <Legend />
+
+        <Matrix plan={plan} />
+
+        <Notes />
+      </div>
+    </div>
+  );
+}
+
+function Legend() {
+  return (
+    <div className="bg-white rounded-2xl shadow p-4 border text-sm">
+      <h2 className="font-semibold mb-2">Legend & Rules</h2>
+      <ul className="list-disc pl-5 space-y-1">
+        <li>Different goalie each quarter; GK cannot be subbed mid‑quarter.</li>
+        <li>Field positions: ST, LM, RM, CM, LD, RD.</li>
+        <li>
+          Cell formats: <span className="font-mono">POS</span> (full quarter),
+          <span className="font-mono"> POS/Sub</span> (starts, then subbed),
+          <span className="font-mono"> sub/POS (for Name)</span> (comes on for Name),
+          <span className="font-mono"> —</span> (sits whole quarter if unavoidable).
+        </li>
+        <li>No player sits for more than a half consecutively; app aims to equalize time and vary positions.</li>
+      </ul>
+    </div>
+  );
+}
+
+function Matrix({ plan }) {
+  const quartersPlayed = useMemo(() => {
+    const qp = {};
+    for (const p of plan.players) qp[p] = 0;
+    for (let q = 0; q < 4; q++) {
+      for (const p of plan.players) {
+        const cell = plan.grid[p][q];
+        if (!cell) continue;
+        if (cell.type === "GK") qp[p] += 1; // full quarter
+        if (cell.type === "FULL") qp[p] += 1;
+        if (cell.type === "START_SUB") qp[p] += 0.5;
+        if (cell.type === "SUB_IN") qp[p] += 0.5;
+        if (cell.type === "SIT") qp[p] += 0;
+      }
+    }
+    return qp;
+  }, [plan]);
+
+  return (
+    <div className="overflow-x-auto bg-white rounded-2xl shadow border">
+      <table className="w-full text-sm">
+        <thead className="bg-slate-100">
+          <tr>
+            <th className="text-left p-3">Player</th>
+            <th className="text-left p-3">Q1</th>
+            <th className="text-left p-3">Q2</th>
+            <th className="text-left p-3">Q3</th>
+            <th className="text-left p-3">Q4</th>
+            <th className="text-left p-3">Quarters Played</th>
+          </tr>
+        </thead>
+        <tbody>
+          {plan.players.map((name) => (
+            <tr key={name} className="border-t">
+              <td className="p-3 font-medium">{name}</td>
+              {[0, 1, 2, 3].map((q) => (
+                <td key={q} className="p-3 font-mono align-top">
+                  <Cell cell={plan.grid[name][q]} />
+                </td>
+              ))}
+              <td className="p-3">{quartersPlayed[name].toFixed(1)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Cell({ cell }) {
+  if (!cell) return null;
+  if (cell.type === "GK") return <span className="inline-block px-2 py-1 rounded bg-yellow-100">GK</span>;
+  if (cell.type === "FULL") return <span className="inline-block px-2 py-1 rounded bg-green-100">{cell.pos}</span>;
+  if (cell.type === "START_SUB")
+    return (
+      <div className="space-y-1">
+        <div className="inline-block px-2 py-1 rounded bg-blue-100">{cell.pos}/Sub</div>
+        <div className="text-xs text-slate-600">Off at 5:00</div>
+      </div>
+    );
+  if (cell.type === "SUB_IN")
+    return (
+      <div className="space-y-1">
+        <div className="inline-block px-2 py-1 rounded bg-purple-100">sub/{cell.pos} (for {cell.for})</div>
+        <div className="text-xs text-slate-600">On at 5:00</div>
+      </div>
+    );
+  if (cell.type === "SIT") return <span className="text-slate-400">—</span>;
+  return null;
+}
+
+function Notes() {
+  return (
+    <div className="text-xs text-slate-600">
+      <p>
+        This is a best‑effort heuristic scheduler. With many players (11–12), one or two cells may show a full sit (—) due to math constraints, but the algorithm still prevents back‑to‑back
+        sits across half‑quarters and balances minutes closely.
+      </p>
+    </div>
+  );
+}
+
+// ----------------- Core Scheduling Logic -----------------
+// Data structures:
+// grid[player][q] = { type, pos?, for? }
+// type ∈ GK | FULL | START_SUB | SUB_IN | SIT
+
+function generatePlan(players, seed, gkPreferred = new Set()) {
+  const rnd = makeRNG(seed || 1);
+  const P = players.length;
+  if (P < 7) return emptyPlan(players);
+
+  // Deterministic shuffle to vary weekly without bias
+  const order = shuffle(players, rnd);
+
+  // Track minutes in half‑quarters (each full field quarter = 2 halves; GK full = 2 halves but marked differently)
+  const halves = Object.fromEntries(players.map((p) => [p, 0]));
+  const lastSatHalf = Object.fromEntries(players.map((p) => [p, -99])); // half index of last sit; start far away
+  const lastPos = Object.fromEntries(players.map((p) => [p, null]));
+  const gkUsed = new Set();
+
+  // 8 half‑segments per game (two per quarter)
+  // We'll build by quarter, but assign two half-frames per quarter for field players.
+  const grid = Object.fromEntries(players.map((p) => [p, [null, null, null, null]]));
+
+  // Choose GK for each quarter: prefer user-selected GK pool; ensure different GK each quarter.
+  const gkByQuarter = [];
+  for (let q = 0; q < 4; q++) {
+    const notUsed = players.filter((p) => !gkUsed.has(p));
+    // First priority: in preferred pool and not used yet
+    const tier1 = notUsed.filter((p) => gkPreferred.has(p));
+    // Second: anyone else not used yet
+    const tier2 = notUsed.filter((p) => !gkPreferred.has(p));
+
+    const pickFrom = tier1.length > 0 ? tier1 : tier2.length > 0 ? tier2 : players.filter((p) => !gkPreferred.has(p));
+
+    // Break ties by fewest halves played, then input order (stable)
+    const pick = pickFrom
+      .slice()
+      .sort((a, b) => halves[a] - halves[b] || (players.indexOf(a) - players.indexOf(b)))
+      [0];
+
+    gkByQuarter.push(pick);
+    gkUsed.add(pick);
+    halves[pick] += 2; // full quarter in GK counts as two halves of time
+    lastPos[pick] = "GK";
+  }
+
+  // For each quarter, assign field players for first half, then bring on subs for second half. for first half, then bring on subs for second half.
+  for (let q = 0; q < 4; q++) {
+    const gk = gkByQuarter[q];
+
+    // Candidates for starting field spots (not GK this quarter)
+    const pool = players.filter((p) => p !== gk);
+
+    // Sort by (fewest halves played, then avoid repeating same position, then random)
+    const starterPool = shuffle(pool, rnd).sort((a, b) => halves[a] - halves[b]);
+
+    // Pick 6 field starters with the constraint that none sat last half (no two sits in a row)
+    const halfIndex = q * 2; // starting half index for this quarter
+    const starters = [];
+    for (const p of starterPool) {
+      if (starters.length >= 6) break;
+      if (halfIndex - lastSatHalf[p] <= 1) continue; // sat last half, skip to avoid consecutive sits
+      starters.push(p);
+    }
+    // If we couldn't fill 6 due to constraint, fill remaining slots ignoring it (rare edge)
+    if (starters.length < 6) {
+      for (const p of starterPool) {
+        if (starters.length >= 6) break;
+        if (!starters.includes(p)) starters.push(p);
+      }
+    }
+
+    // Assign positions trying to avoid repeats from lastPos
+    const posOrder = shuffle(POSITIONS, rnd);
+    const assigned = {};
+    const usedPos = new Set();
+
+    // First pass: match players to their least recent positions by pref
+    for (const p of starters) {
+      const preferred = posOrder
+        .slice()
+        .sort((pa, pb) => (lastPos[p] === pa ? 1 : 0) - (lastPos[p] === pb ? 1 : 0));
+      const pos = preferred.find((t) => !usedPos.has(t)) || preferred[0];
+      assigned[p] = pos;
+      usedPos.add(pos);
+    }
+
+    // Update halves for first half play
+    for (const p of starters) {
+      halves[p] += 1; // half‑quarter played
+      lastPos[p] = assigned[p];
+    }
+
+    // Determine bench for first half (non‑GK, not among starters)
+    const benchFirstHalf = pool.filter((p) => !starters.includes(p));
+    for (const b of benchFirstHalf) {
+      lastSatHalf[b] = halfIndex; // they sat this half
+    }
+
+    // Second half subs: bring as many bench players as available, up to 6
+    const subsCount = Math.min(benchFirstHalf.length, 6);
+
+    // Choose who comes on: prioritize those with least halves and who sat the first half (obvious)
+    const comingOn = benchFirstHalf
+      .slice()
+      .sort((a, b) => halves[a] - halves[b])
+      .slice(0, subsCount);
+
+    // Choose who comes off: among starters, pick those with the most halves so far
+    const goingOff = starters
+      .slice()
+      .sort((a, b) => halves[b] - halves[a])
+      .slice(0, subsCount);
+
+    // Assign second‑half positions: try to give variety (avoid giving the same player the same POS twice this game if possible)
+    const secondHalfAssignments = {};
+    const availablePositions = goingOff.map((p) => assigned[p]); // vacated spots
+
+    for (const p of comingOn) {
+      // pick a vacated position that p hasn't just played
+      const pref = availablePositions
+        .slice()
+        .sort((a, b) => (lastPos[p] === a ? 1 : 0) - (lastPos[p] === b ? 1 : 0));
+      const chosen = pref.shift() || availablePositions.shift();
+      secondHalfAssignments[p] = chosen;
+      // remove chosen from pool
+      const idx = availablePositions.indexOf(chosen);
+      if (idx >= 0) availablePositions.splice(idx, 1);
+    }
+
+    // Record grid cells for this quarter
+    for (const p of players) {
+      if (p === gk) {
+        grid[p][q] = { type: "GK" };
+        continue;
+      }
+      if (starters.includes(p)) {
+        if (goingOff.includes(p)) {
+          grid[p][q] = { type: "START_SUB", pos: assigned[p] };
+        } else {
+          grid[p][q] = { type: "FULL", pos: assigned[p] };
+        }
+      } else if (comingOn.includes(p)) {
+        grid[p][q] = {
+          type: "SUB_IN",
+          pos: secondHalfAssignments[p],
+          for: goingOff[Object.keys(secondHalfAssignments).indexOf(p)] || "starter",
+        };
+        // Player plays the second half
+        halves[p] += 1;
+        lastPos[p] = secondHalfAssignments[p];
+      } else {
+        // Sat both halves this quarter (should be rare with P ≤ 12), but ensure not next half too
+        grid[p][q] = { type: "SIT" };
+        lastSatHalf[p] = halfIndex + 1; // mark last half as the second half
+      }
+    }
+  }
+
+  // Post-pass: minor balance tweak — if someone is below average by ≥1 half and another is above by ≥1 half,
+  // try to upgrade a SIT to SUB or downgrade a FULL to START_SUB next week (not applied here to keep logic transparent).
+
+  return { players, grid };
+}
+
+function emptyPlan(players) {
+  const grid = Object.fromEntries(players.map((p) => [p, [null, null, null, null]]));
+  return { players, grid };
+}
+
+export default RotationApp;
