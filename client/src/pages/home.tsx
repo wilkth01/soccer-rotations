@@ -62,6 +62,7 @@ interface Plan {
 export default function Home() {
   const [format, setFormat] = useState<GameFormat>("7v7");
   const [hasGoalkeeper, setHasGoalkeeper] = useState(true);
+  const [quarterLength, setQuarterLength] = useState(10); // quarter duration in minutes
   const [count, setCount] = useState(9); // default expected players this week
   const [namesText, setNamesText] = useState(
     [
@@ -149,7 +150,7 @@ export default function Home() {
                 <option value="11v11">11v11</option>
               </select>
               
-              <div className="flex items-center justify-between p-3 bg-muted rounded-lg">
+              <div className="flex items-center justify-between p-3 bg-muted rounded-lg mb-4">
                 <div className="flex items-center gap-2">
                   <svg className="w-4 h-4 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
@@ -164,6 +165,28 @@ export default function Home() {
                 >
                   <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${hasGoalkeeper ? 'translate-x-6' : 'translate-x-1'}`} />
                 </button>
+              </div>
+
+              <div>
+                <div className="flex items-center gap-2 mb-2">
+                  <svg className="w-4 h-4 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <label htmlFor="quarter-length" className="text-sm font-semibold text-foreground">Quarter Length</label>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    id="quarter-length"
+                    type="number"
+                    min="1"
+                    max="30"
+                    value={quarterLength}
+                    onChange={(e) => setQuarterLength(Math.max(1, Math.min(30, parseInt(e.target.value) || 10)))}
+                    className="w-20 border border-input rounded-lg px-3 py-2 bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring transition-all"
+                    data-testid="input-quarter-length"
+                  />
+                  <span className="text-sm text-muted-foreground">minutes</span>
+                </div>
               </div>
             </div>
 
