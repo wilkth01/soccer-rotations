@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { jsPDF } from "jspdf";
 
 // U7 Rotation Matrix App
 // - Supports multiple formats: 4v4, 7v7, 9v9, 11v11
@@ -104,6 +105,108 @@ export default function Home() {
   
   const plan = useMemo(() => generatePlan(selectedNames, seed, new Set(effectiveGkPool), format, hasGoalkeeper), [selectedNames, seed, effectiveGkPool, format, hasGoalkeeper]);
 
+  const downloadPDF = () => {
+    const doc = new jsPDF();
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    
+    // Title
+    doc.setFontSize(18);
+    doc.setFont("helvetica", "bold");
+    doc.text("Soccer Rotation Matrix", pageWidth / 2, 20, { align: "center" });
+    
+    // Subtitle
+    doc.setFontSize(12);
+    doc.setFont("helvetica", "normal");
+    doc.text(`${format} ${hasGoalkeeper ? 'with Goalkeeper' : 'without Goalkeeper'}`, pageWidth / 2, 28, { align: "center" });
+    doc.text(`Game Length: ${quarterLength * 4} minutes (4 × ${quarterLength}min quarters)`, pageWidth / 2, 35, { align: "center" });
+    
+    // Player roster
+    doc.setFontSize(10);
+    doc.setFont("helvetica", "bold");
+    doc.text("Players:", 14, 45);
+    doc.setFont("helvetica", "normal");
+    doc.text(selectedNames.join(", "), 14, 50, { maxWidth: pageWidth - 28 });
+    
+    // Calculate quarters played for each player
+    const quartersPlayed: Record<string, number> = {};
+    for (const p of plan.players) quartersPlayed[p] = 0;
+    for (let q = 0; q < 4; q++) {
+      for (const p of plan.players) {
+        const cell = plan.grid[p][q];
+        if (!cell) continue;
+        if (cell.type === "GK") quartersPlayed[p] += 1;
+        if (cell.type === "FULL") quartersPlayed[p] += 1;
+        if (cell.type === "START_SUB") quartersPlayed[p] += 0.5;
+        if (cell.type === "SUB_IN") quartersPlayed[p] += 0.5;
+      }
+    }
+    
+    // Rotation Matrix Table
+    let yPos = 65;
+    doc.setFont("helvetica", "bold");
+    doc.text("Rotation Schedule", 14, yPos);
+    yPos += 7;
+    
+    // Table headers
+    doc.setFontSize(9);
+    const colWidth = 35;
+    const playerColWidth = 35;
+    doc.text("Player", 14, yPos);
+    doc.text("Quarter 1", 14 + playerColWidth, yPos);
+    doc.text("Quarter 2", 14 + playerColWidth + colWidth, yPos);
+    doc.text("Quarter 3", 14 + playerColWidth + colWidth * 2, yPos);
+    doc.text("Quarter 4", 14 + playerColWidth + colWidth * 3, yPos);
+    doc.text("Minutes", 14 + playerColWidth + colWidth * 4, yPos);
+    yPos += 2;
+    
+    // Draw line under headers
+    doc.line(14, yPos, pageWidth - 14, yPos);
+    yPos += 5;
+    
+    // Table rows
+    doc.setFont("helvetica", "normal");
+    for (const player of plan.players) {
+      if (yPos > pageHeight - 20) {
+        doc.addPage();
+        yPos = 20;
+      }
+      
+      doc.text(player, 14, yPos);
+      
+      for (let q = 0; q < 4; q++) {
+        const cell = plan.grid[player][q];
+        let cellText = "—";
+        if (cell) {
+          if (cell.type === "GK") cellText = "GK";
+          else if (cell.type === "FULL") cellText = cell.pos || "";
+          else if (cell.type === "START_SUB") cellText = `${cell.pos}/Sub`;
+          else if (cell.type === "SUB_IN") cellText = `Sub/${cell.pos}`;
+        }
+        doc.text(cellText, 14 + playerColWidth + colWidth * q, yPos);
+      }
+      
+      const minutes = quartersPlayed[player] * quarterLength;
+      doc.text(`${minutes} min`, 14 + playerColWidth + colWidth * 4, yPos);
+      yPos += 6;
+    }
+    
+    // Footer
+    yPos += 5;
+    if (yPos > pageHeight - 25) {
+      doc.addPage();
+      yPos = 20;
+    }
+    doc.setFontSize(8);
+    doc.setFont("helvetica", "italic");
+    const midQuarterTime = quarterLength / 2;
+    doc.text(`Note: Field players can be substituted at mid-quarter (${midQuarterTime}:00 mark). "Sub" indicates player is substituted off.`, 14, yPos, { maxWidth: pageWidth - 28 });
+    
+    // Save the PDF
+    const fileName = `soccer-rotation-${format}-${new Date().toISOString().split('T')[0]}.pdf`;
+    doc.save(fileName);
+  };
+
   return (
     <div className="min-h-screen bg-background text-foreground p-4 md:p-6 lg:p-8">
       <div className="max-w-7xl mx-auto space-y-6">
@@ -113,17 +216,30 @@ export default function Home() {
             <h1 className="text-3xl md:text-4xl font-bold text-foreground" data-testid="heading-title">Soccer Rotation Matrix</h1>
             <p className="text-muted-foreground mt-1">{format} {hasGoalkeeper ? 'with Goalkeeper' : 'without Goalkeeper'} - Player Rotation Scheduler</p>
           </div>
-          <button
-            className="flex items-center gap-2 px-4 py-2.5 rounded-lg shadow-sm bg-card hover:bg-accent border border-border transition-all hover:shadow-md"
-            onClick={() => setSeed((s) => (s + 1) >>> 0)}
-            title="Generate new rotation assignments"
-            data-testid="button-shuffle"
-          >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-            </svg>
-            <span className="font-medium">Shuffle Rotation</span>
-          </button>
+          <div className="flex gap-3">
+            <button
+              className="flex items-center gap-2 px-4 py-2.5 rounded-lg shadow-sm bg-card hover:bg-accent border border-border transition-all hover:shadow-md"
+              onClick={() => setSeed((s) => (s + 1) >>> 0)}
+              title="Generate new rotation assignments"
+              data-testid="button-shuffle"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+              <span className="font-medium">Shuffle Rotation</span>
+            </button>
+            <button
+              className="flex items-center gap-2 px-4 py-2.5 rounded-lg shadow-sm bg-primary text-primary-foreground hover:bg-primary/90 transition-all hover:shadow-md"
+              onClick={downloadPDF}
+              title="Download rotation matrix as PDF"
+              data-testid="button-download-pdf"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              <span className="font-medium">Download PDF</span>
+            </button>
+          </div>
         </header>
 
         {/* Configuration Panel */}
