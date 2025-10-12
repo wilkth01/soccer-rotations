@@ -181,7 +181,16 @@ export default function Home() {
                     min="1"
                     max="30"
                     value={quarterLength}
-                    onChange={(e) => setQuarterLength(Math.max(1, Math.min(30, parseInt(e.target.value) || 10)))}
+                    onChange={(e) => {
+                      const val = parseInt(e.target.value);
+                      if (isNaN(val) || val < 1) {
+                        setQuarterLength(1);
+                      } else if (val > 30) {
+                        setQuarterLength(30);
+                      } else {
+                        setQuarterLength(val);
+                      }
+                    }}
                     className="w-20 border border-input rounded-lg px-3 py-2 bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring transition-all"
                     data-testid="input-quarter-length"
                   />
@@ -315,13 +324,13 @@ export default function Home() {
         </div>
 
         {/* Legend */}
-        <Legend format={format} hasGoalkeeper={hasGoalkeeper} fieldPositions={fieldPositions} />
+        <Legend format={format} hasGoalkeeper={hasGoalkeeper} fieldPositions={fieldPositions} quarterLength={quarterLength} />
 
         {/* Matrix */}
-        <Matrix plan={plan} />
+        <Matrix plan={plan} quarterLength={quarterLength} />
 
         {/* Notes */}
-        <Notes />
+        <Notes quarterLength={quarterLength} />
 
         {/* Footer */}
         <footer className="text-center py-6 text-xs text-muted-foreground">
@@ -332,7 +341,8 @@ export default function Home() {
   );
 }
 
-function Legend({ format, hasGoalkeeper, fieldPositions }: { format: GameFormat; hasGoalkeeper: boolean; fieldPositions: string[] }) {
+function Legend({ format, hasGoalkeeper, fieldPositions, quarterLength }: { format: GameFormat; hasGoalkeeper: boolean; fieldPositions: string[]; quarterLength: number }) {
+  const midQuarterTime = quarterLength / 2;
   return (
     <div className="bg-card rounded-xl shadow-sm border border-border p-6">
       <div className="flex items-center gap-2 mb-4">
@@ -364,7 +374,7 @@ function Legend({ format, hasGoalkeeper, fieldPositions }: { format: GameFormat;
               <svg className="w-4 h-4 text-primary flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
                 <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
               </svg>
-              <span>Field players can be <strong>substituted at mid-quarter</strong> (5:00 mark) to maximize playing time</span>
+              <span>Field players can be <strong>substituted at mid-quarter</strong> ({midQuarterTime}:00 mark) to maximize playing time</span>
             </li>
             <li className="flex gap-2">
               <svg className="w-4 h-4 text-primary flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
@@ -388,11 +398,11 @@ function Legend({ format, hasGoalkeeper, fieldPositions }: { format: GameFormat;
             </div>
             <div className="flex items-center gap-3">
               <span className="cell-start-sub px-3 py-1.5 rounded-md font-mono text-sm font-semibold inline-block">CM/Sub</span>
-              <span className="text-sm text-muted-foreground">Starts in position, subbed off at 5:00</span>
+              <span className="text-sm text-muted-foreground">Starts in position, subbed off at {midQuarterTime}:00</span>
             </div>
             <div className="flex items-center gap-3">
               <span className="cell-sub-in px-3 py-1.5 rounded-md font-mono text-sm font-semibold inline-block text-xs">sub/RM (for Alex)</span>
-              <span className="text-sm text-muted-foreground">Subbed on at 5:00 for named player</span>
+              <span className="text-sm text-muted-foreground">Subbed on at {midQuarterTime}:00 for named player</span>
             </div>
             <div className="flex items-center gap-3">
               <span className="px-3 py-1.5 rounded-md text-sm text-muted-foreground inline-block">—</span>
@@ -405,7 +415,7 @@ function Legend({ format, hasGoalkeeper, fieldPositions }: { format: GameFormat;
   );
 }
 
-function Matrix({ plan }: { plan: Plan }) {
+function Matrix({ plan, quarterLength }: { plan: Plan; quarterLength: number }) {
   const quartersPlayed = useMemo(() => {
     const qp: Record<string, number> = {};
     for (const p of plan.players) qp[p] = 0;
@@ -422,6 +432,14 @@ function Matrix({ plan }: { plan: Plan }) {
     }
     return qp;
   }, [plan]);
+
+  const minutesPlayed = useMemo(() => {
+    const mp: Record<string, number> = {};
+    for (const p of plan.players) {
+      mp[p] = quartersPlayed[p] * quarterLength;
+    }
+    return mp;
+  }, [quartersPlayed, quarterLength, plan.players]);
 
   const avgPlayingTime = useMemo(() => {
     const total = Object.values(quartersPlayed).reduce((sum, q) => sum + q, 0);
@@ -457,25 +475,25 @@ function Matrix({ plan }: { plan: Plan }) {
               <th className="text-left px-6 py-4 font-semibold text-foreground">
                 <div className="flex flex-col">
                   <span>Quarter 1</span>
-                  <span className="text-xs font-normal text-muted-foreground">0:00 - 10:00</span>
+                  <span className="text-xs font-normal text-muted-foreground">0:00 - {quarterLength}:00</span>
                 </div>
               </th>
               <th className="text-left px-6 py-4 font-semibold text-foreground">
                 <div className="flex flex-col">
                   <span>Quarter 2</span>
-                  <span className="text-xs font-normal text-muted-foreground">10:00 - 20:00</span>
+                  <span className="text-xs font-normal text-muted-foreground">{quarterLength}:00 - {quarterLength * 2}:00</span>
                 </div>
               </th>
               <th className="text-left px-6 py-4 font-semibold text-foreground">
                 <div className="flex flex-col">
                   <span>Quarter 3</span>
-                  <span className="text-xs font-normal text-muted-foreground">20:00 - 30:00</span>
+                  <span className="text-xs font-normal text-muted-foreground">{quarterLength * 2}:00 - {quarterLength * 3}:00</span>
                 </div>
               </th>
               <th className="text-left px-6 py-4 font-semibold text-foreground">
                 <div className="flex flex-col">
                   <span>Quarter 4</span>
-                  <span className="text-xs font-normal text-muted-foreground">30:00 - 40:00</span>
+                  <span className="text-xs font-normal text-muted-foreground">{quarterLength * 3}:00 - {quarterLength * 4}:00</span>
                 </div>
               </th>
               <th className="text-left px-6 py-4 font-semibold text-foreground">
@@ -483,7 +501,7 @@ function Matrix({ plan }: { plan: Plan }) {
                   <svg className="w-4 h-4 text-muted-foreground" fill="currentColor" viewBox="0 0 20 20">
                     <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z" clipRule="evenodd" />
                   </svg>
-                  Quarters Played
+                  Minutes Played
                 </div>
               </th>
             </tr>
@@ -501,11 +519,11 @@ function Matrix({ plan }: { plan: Plan }) {
                 </td>
                 {[0, 1, 2, 3].map((q) => (
                   <td key={q} className="px-6 py-4 align-top" data-testid={`cell-${name.toLowerCase()}-q${q + 1}`}>
-                    <Cell cell={plan.grid[name][q]} />
+                    <Cell cell={plan.grid[name][q]} quarterLength={quarterLength} />
                   </td>
                 ))}
-                <td className="px-6 py-4" data-testid={`stat-quarters-${name.toLowerCase()}`}>
-                  <span className="stat-badge">{quartersPlayed[name].toFixed(1)}</span>
+                <td className="px-6 py-4" data-testid={`stat-minutes-${name.toLowerCase()}`}>
+                  <span className="stat-badge">{minutesPlayed[name]} min</span>
                 </td>
               </tr>
             ))}
@@ -520,7 +538,7 @@ function Matrix({ plan }: { plan: Plan }) {
               <path fillRule="evenodd" d="M6 2a1 1 0 00-1 1v1H4a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-1V3a1 1 0 10-2 0v1H7V3a1 1 0 00-1-1zm0 5a1 1 0 000 2h8a1 1 0 100-2H6z" clipRule="evenodd" />
             </svg>
             <span className="text-muted-foreground">Total Game Time:</span>
-            <strong className="text-foreground">40 minutes (4 × 10min quarters)</strong>
+            <strong className="text-foreground">{quarterLength * 4} minutes (4 × {quarterLength}min quarters)</strong>
           </div>
           <div className="h-4 w-px bg-border"></div>
           <div className="flex items-center gap-2">
@@ -528,7 +546,7 @@ function Matrix({ plan }: { plan: Plan }) {
               <path d="M9 6a3 3 0 11-6 0 3 3 0 016 0zM17 6a3 3 0 11-6 0 3 3 0 016 0zM12.93 17c.046-.327.07-.66.07-1a6.97 6.97 0 00-1.5-4.33A5 5 0 0119 16v1h-6.07zM6 11a5 5 0 015 5v1H1v-1a5 5 0 015-5z" />
             </svg>
             <span className="text-muted-foreground">Average Playing Time:</span>
-            <strong className="text-foreground" data-testid="text-avg-playing-time">{avgPlayingTime} quarters/player</strong>
+            <strong className="text-foreground" data-testid="text-avg-playing-time">{(parseFloat(avgPlayingTime) * quarterLength).toFixed(1)} min/player</strong>
           </div>
           <div className="h-4 w-px bg-border"></div>
           <div className="flex items-center gap-2">
@@ -544,7 +562,8 @@ function Matrix({ plan }: { plan: Plan }) {
   );
 }
 
-function Cell({ cell }: { cell: CellData | null }) {
+function Cell({ cell, quarterLength }: { cell: CellData | null; quarterLength: number }) {
+  const midQuarterTime = quarterLength / 2;
   if (!cell) return null;
   if (cell.type === "GK") return (
     <div className="space-y-1">
@@ -562,21 +581,22 @@ function Cell({ cell }: { cell: CellData | null }) {
     return (
       <div className="space-y-1">
         <span className="cell-start-sub px-3 py-1.5 rounded-md font-mono text-sm font-semibold inline-block">{cell.pos}/Sub</span>
-        <div className="text-xs text-muted-foreground">Off at 5:00</div>
+        <div className="text-xs text-muted-foreground">Off at {midQuarterTime}:00</div>
       </div>
     );
   if (cell.type === "SUB_IN")
     return (
       <div className="space-y-1">
         <span className="cell-sub-in px-3 py-1.5 rounded-md font-mono text-xs font-semibold inline-block">sub/{cell.pos} (for {cell.for})</span>
-        <div className="text-xs text-muted-foreground">On at 5:00</div>
+        <div className="text-xs text-muted-foreground">On at {midQuarterTime}:00</div>
       </div>
     );
   if (cell.type === "SIT") return <span className="text-muted-foreground">—</span>;
   return null;
 }
 
-function Notes() {
+function Notes({ quarterLength }: { quarterLength: number }) {
+  const midQuarterTime = quarterLength / 2;
   return (
     <div className="bg-gradient-to-br from-primary/5 to-accent/10 rounded-xl border border-primary/20 p-6">
       <div className="flex gap-3">
