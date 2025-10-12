@@ -170,6 +170,20 @@ export default function Home() {
       if (yPos > pageHeight - 20) {
         doc.addPage();
         yPos = 20;
+        
+        // Re-render table headers on new page
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(9);
+        doc.text("Player", 14, yPos);
+        doc.text("Quarter 1", 14 + playerColWidth, yPos);
+        doc.text("Quarter 2", 14 + playerColWidth + colWidth, yPos);
+        doc.text("Quarter 3", 14 + playerColWidth + colWidth * 2, yPos);
+        doc.text("Quarter 4", 14 + playerColWidth + colWidth * 3, yPos);
+        doc.text("Minutes", 14 + playerColWidth + colWidth * 4, yPos);
+        yPos += 2;
+        doc.line(14, yPos, pageWidth - 14, yPos);
+        yPos += 5;
+        doc.setFont("helvetica", "normal");
       }
       
       doc.text(player, 14, yPos);
@@ -181,7 +195,7 @@ export default function Home() {
           if (cell.type === "GK") cellText = "GK";
           else if (cell.type === "FULL") cellText = cell.pos || "";
           else if (cell.type === "START_SUB") cellText = `${cell.pos}/Sub`;
-          else if (cell.type === "SUB_IN") cellText = `Sub/${cell.pos}`;
+          else if (cell.type === "SUB_IN") cellText = `Sub/${cell.pos}${cell.for ? ` (for ${cell.for})` : ''}`;
         }
         doc.text(cellText, 14 + playerColWidth + colWidth * q, yPos);
       }
